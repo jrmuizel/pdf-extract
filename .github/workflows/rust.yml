@@ -28,6 +28,10 @@ jobs:
       run: rustup target add wasm32-unknown-unknown
     - name: Check wasm build
       run: cargo check --target wasm32-unknown-unknown --lib --verbose
+    - name: Check wasm build without wasm_js
+      run: cargo check --target wasm32-unknown-unknown --lib --no-default-features --verbose
+      env:
+        RUSTFLAGS: --cfg getrandom_backend="custom"
   semver:
     runs-on: ubuntu-latest
     steps:
