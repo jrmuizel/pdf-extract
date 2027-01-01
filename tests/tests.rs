@@ -51,11 +51,19 @@ fn html_font_size_follows_area_under_rotation_and_reflection() {
         output.end_page().unwrap();
 
         let html = String::from_utf8(bytes).unwrap();
-        let sizes: Vec<f64> = html.split("font-size: ").skip(1)
-            .map(|s| s.split("px").next().unwrap().parse().unwrap())
-            .collect();
-        assert!(!sizes.is_empty());
-        assert!(sizes.iter().all(|size| (size - expected).abs() < 1e-10), "{}", html);
+        let mut sizes = html.split("font-size: ").skip(1).peekable();
+        assert!(sizes.peek().is_some(), "missing font size for {:?}", matrix);
+        for value in sizes {
+            let (px, _) = value.split_once("px").unwrap();
+            let size: f64 = px.parse().unwrap();
+            assert!(
+                (size - expected).abs() < 1e-10,
+                "expected {}px, got {}px for {:?}",
+                expected,
+                size,
+                matrix
+            );
+        }
     }
 }
 
