@@ -1888,6 +1888,12 @@ pub trait OutputDev {
 }
 
 
+// The absolute determinant is the area scale of the transformed em square.
+// Multiplying the components of its diagonal instead loses the area under rotation.
+fn transformed_font_size(trm: &Transform, font_size: f64) -> f64 {
+    font_size.abs() * trm.determinant().abs().sqrt()
+}
+
 pub struct HTMLOutput<'a>  {
     file: &'a mut dyn std::io::Write,
     flip_ctm: Transform,
@@ -1932,9 +1938,7 @@ impl<'a> HTMLOutput<'a> {
         if self.buf.len() != 0 {
 
             let position = self.buf_ctm.post_transform(&self.flip_ctm);
-            let transformed_font_size_vec = self.buf_ctm.transform_vector(vec2(self.buf_font_size, self.buf_font_size));
-            // get the length of one sized of the square with the same area with a rectangle of size (x, y)
-            let transformed_font_size = (transformed_font_size_vec.x * transformed_font_size_vec.y).sqrt();
+            let transformed_font_size = transformed_font_size(&self.buf_ctm, self.buf_font_size);
             let (x, y) = (position.m31, position.m32);
             warn!("flush {} {:?}", self.buf, (x,y));
 
@@ -1963,7 +1967,7 @@ impl<'a> OutputDev for HTMLOutput<'a> {
         Ok(())
     }
     fn output_character(&mut self, trm: &Transform, width: f64, spacing: f64, font_size: f64, char: &str) -> Result<(), OutputError>{
-        if trm.approx_eq(&self.last_ctm) {
+        if !self.buf.is_empty() && trm.approx_eq(&self.last_ctm) {
             let position = trm.post_transform(&self.flip_ctm);
             let (x, y) = (position.m31, position.m32);
 
@@ -1977,9 +1981,7 @@ impl<'a> OutputDev for HTMLOutput<'a> {
             self.buf_ctm = *trm;
         }
         let position = trm.post_transform(&self.flip_ctm);
-        let transformed_font_size_vec = trm.transform_vector(vec2(font_size, font_size));
-        // get the length of one sized of the square with the same area with a rectangle of size (x, y)
-        let transformed_font_size = (transformed_font_size_vec.x * transformed_font_size_vec.y).sqrt();
+        let transformed_font_size = transformed_font_size(trm, font_size);
         let (x, y) = (position.m31, position.m32);
         write!(self.file, "<div style='position: absolute; color: red; left: {}px; top: {}px; font-size: {}px'>{}</div>",
                x, y, transformed_font_size, char)?;
@@ -2160,9 +2162,7 @@ impl<W: ConvertToFmt> OutputDev for PlainTextOutput<W> {
     }
     fn output_character(&mut self, trm: &Transform, width: f64, _spacing: f64, font_size: f64, char: &str) -> Result<(), OutputError> {
         let position = trm.post_transform(&self.flip_ctm);
-        let transformed_font_size_vec = trm.transform_vector(vec2(font_size, font_size));
-        // get the length of one sized of the square with the same area with a rectangle of size (x, y)
-        let transformed_font_size = (transformed_font_size_vec.x*transformed_font_size_vec.y).sqrt();
+        let transformed_font_size = transformed_font_size(trm, font_size);
         let (x, y) = (position.m31, position.m32);
         use std::fmt::Write;
         //dlog!("last_end: {} x: {}, width: {}", self.last_end, x, width);

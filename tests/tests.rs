@@ -1,5 +1,5 @@
 use log::info;
-use pdf_extract::extract_text;
+use pdf_extract::{extract_text, HTMLOutput, OutputDev, PlainTextOutput, Transform};
 use test_log::test;
 // Shorthand for creating ExpectedText
 // example: expected!("atomic.pdf", "Atomic Data");
@@ -32,6 +32,52 @@ fn extract_all_docs() {
         let filename = path.file_name().unwrap().to_string_lossy();
         expected!(&filename, "").test();
     }
+}
+
+#[test]
+fn html_font_size_follows_area_under_rotation_and_reflection() {
+    let c = std::f64::consts::FRAC_1_SQRT_2;
+    for (matrix, expected) in [
+        (Transform::identity(), 12.0),
+        (Transform::row_major(c, c, -c, c, 10., 20.), 12.0),
+        (Transform::row_major(0., 1., -1., 0., 10., 20.), 12.0),
+        (Transform::create_scale(1., -1.), 12.0),
+        (Transform::create_scale(2., 2.), 24.0),
+        (Transform::create_scale(1., 4.), 24.0),
+    ] {
+        let mut bytes = Vec::new();
+        let mut output = HTMLOutput::new(&mut bytes);
+        output.output_character(&matrix, 0.5, 0., 12., "A").unwrap();
+        output.end_page().unwrap();
+
+        let html = String::from_utf8(bytes).unwrap();
+        let mut sizes = html.split("font-size: ").skip(1).peekable();
+        assert!(sizes.peek().is_some(), "missing font size for {:?}", matrix);
+        for value in sizes {
+            let (px, _) = value.split_once("px").unwrap();
+            let size: f64 = px.parse().unwrap();
+            assert!(
+                (size - expected).abs() < 1e-10,
+                "expected {}px, got {}px for {:?}",
+                expected,
+                size,
+                matrix
+            );
+        }
+    }
+}
+
+#[test]
+fn reflected_text_keeps_word_spacing() {
+    let mut text = String::new();
+    let mut output = PlainTextOutput::new(&mut text);
+    for (x, word) in [(0., "A"), (24., "B")] {
+        let matrix = Transform::row_major(1., 0., 0., -1., x, 0.);
+        output.begin_word().unwrap();
+        output.output_character(&matrix, 0.5, 0., 12., word).unwrap();
+        output.end_word().unwrap();
+    }
+    assert_eq!(text, "A B");
 }
 
 // data structure to make it easy to check if certain files are correctly parsed
